@@ -127,9 +127,10 @@ def disconnect(name):
 
 def disconnect_all():
     count = 0
-    for module in modules_of("module-tunnel-sink"):
-        util.pactl(["unload-module", module["id"]], check=False)
-        count += 1
+    for name, module in tunnel_sinks().items():
+        if name.startswith(SINK_PREFIX):
+            util.pactl(["unload-module", module["id"]], check=False)
+            count += 1
     return count
 
 

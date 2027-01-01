@@ -174,6 +174,10 @@ Keybinding — add to `~/.config/hypr/bindings.lua`:
 o.bind("SUPER + ALT + C", "Audio Cast", "uwsm-app -- \"$HOME/.local/bin/omarchy-cast\" gui")
 ```
 
+### GTK window
+
+Run `omarchy-cast gui` or right-click the Cast icon. Devices, settings and diagnostics share the bar’s English and Chinese translations. The window follows the Omarchy language file while open. Without that file it uses the process locale. Other languages fall back to English. CLI output and underlying service errors can remain in English.
+
 ### Omarchy shell plugin
 
 Version 1.1 uses blue for ready, green for an incoming connection, purple for a Cast output, amber while connecting and red for errors. Connections do not guarantee audible playback. Local status refreshes every three seconds (set `liveStatus: false` in the widget settings to pause when closed). LAN discovery runs only while the panel is open.
@@ -422,6 +426,10 @@ omarchy-cast gui
 ```lua
 o.bind("SUPER + ALT + C", "Audio Cast", "uwsm-app -- \"$HOME/.local/bin/omarchy-cast\" gui")
 ```
+
+### GTK 窗口
+
+运行 `omarchy-cast gui` 或右键点击投送图标。远程设备、设置、网络诊断三页与顶部栏共用中英文翻译。窗口打开时会跟随 Omarchy 的显示语言变化。未设置时使用进程的语言环境，其他语言回退到英文。命令行输出和底层服务错误可能仍为英文。
 
 ### Omarchy 状态栏插件
 

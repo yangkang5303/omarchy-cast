@@ -79,6 +79,9 @@ def disable(now=True):
 def _copy_package():
     source = Path(__file__).resolve().parent
     target = APP_HOME / "omarchy_cast"
+    if source == target.resolve():
+        return
+    shutil.copytree(source.parent / "i18n", APP_HOME / "i18n", dirs_exist_ok=True)
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(
