@@ -215,6 +215,8 @@ omarchy-cast config --set allow_mode specific
 omarchy-cast config --set allowed_ips 192.168.1.10,192.168.1.11
 ```
 
+The receiver accepts IPv4. Set `listen` to a stable LAN IPv4 address to advertise that address even over IPv6 mDNS. Discovery skips local addresses and IPv6-only results.
+
 An `allow_mode` that is neither `"specific"` nor `"all"` — a typo, a value from
 an older release, an unreadable file — is treated as `"specific"`, so a config
 the program cannot make sense of never opens the receiver up.
@@ -457,6 +459,8 @@ omarchy-cast config --set listen 192.168.1.20   # 仅绑定单个网卡
 omarchy-cast config --set allow_mode specific
 omarchy-cast config --set allowed_ips 192.168.1.10,192.168.1.11
 ```
+
+接收端仅支持 IPv4。将 `listen` 设为固定的局域网 IPv4 地址后，即使通过 IPv6 发现服务，也会解析到该 IPv4 地址。设备列表会过滤本机地址和仅有 IPv6 地址的结果。
 
 若 `allow_mode` 既不是 `"specific"` 也不是 `"all"`——拼写错误、旧版本留下的值、
 文件读不出来——都会按 `"specific"` 处理，这样无法解析的配置绝不会把接收端放开。

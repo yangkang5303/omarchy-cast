@@ -1,3 +1,5 @@
+import ipaddress
+import socket
 import subprocess
 
 from . import SERVICE_TYPE
@@ -15,21 +17,47 @@ def _parse_txt(raw):
     return props
 
 
+def _local(address):
+    # A bind without listen does not expose a port.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((address, 0))
+        except OSError:
+            return False
+        return True
+
+
 def discover(timeout=6):
-    proc = util.run(
-        ["avahi-browse", "-rtpl", SERVICE_TYPE],
-        timeout=timeout,
-        check=False,
-    )
+    cmd = ["avahi-browse", "-rtpl", SERVICE_TYPE]
+    try:
+        output = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except FileNotFoundError:
+        raise util.CommandError(cmd, 127, "avahi-browse: not found")
+    except subprocess.TimeoutExpired as exc:
+        # An unrelated unresolved service can delay the entire browse.
+        output = (exc.stdout or b"").decode(errors="replace").rpartition("\n")[0]
+        if not output:
+            raise util.CommandError(cmd, 124, "timed out")
+    return _parse_hosts(output)
+
+
+def _parse_hosts(output):
     hosts = {}
-    for line in proc.stdout.splitlines():
+    for line in output.splitlines():
         if not line.startswith("="):
             continue
         parts = line.split(";")
         if len(parts) < 9:
             continue
-        _, iface, proto, service, _type, _domain, hostname, address, port = parts[:9]
+        _, iface, _, service, _type, _domain, hostname, address, port = parts[:9]
         if iface == "lo":
+            continue
+        # The mDNS transport can be IPv6 even for an A record.
+        try:
+            ip = ipaddress.IPv4Address(address)
+        except ValueError:
+            continue
+        if ip.is_loopback or ip.is_unspecified or ip.is_multicast or _local(address):
             continue
         txt = ";".join(parts[9:])
         props = _parse_txt(txt)
@@ -43,11 +71,9 @@ def discover(timeout=6):
             "hostname": hostname,
             "address": address,
             "port": int(port) if port.isdigit() else config.load()["port"],
-            "proto": proto,
+            "proto": "IPv4",
         }
-        existing = hosts.get(name)
-        if existing is None or (existing["proto"] != "IPv4" and proto == "IPv4"):
-            hosts[name] = entry
+        hosts.setdefault(name, entry)
     return list(hosts.values())
 
 
@@ -79,10 +105,21 @@ def resolve(target=None, hosts=None):
     raise LookupError(f"host not found: {target}")
 
 
-def publish(display_name, port):
+def publish_address(address):
+    # Give the service its own A record, independent of the host's AAAA records.
+    ip = ipaddress.IPv4Address(address)
+    host = f"omarchy-cast-{str(ip).replace('.', '-')}.local"
+    return host, subprocess.Popen(
+        ["avahi-publish-address", "-R", host, str(ip)],
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def publish(display_name, port, host=None):
     return subprocess.Popen(
         [
             "avahi-publish-service",
+            *(["-H", host] if host else []),
             display_name,
             SERVICE_TYPE,
             str(port),
@@ -91,5 +128,4 @@ def publish(display_name, port):
             "ver=1",
         ],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
     )

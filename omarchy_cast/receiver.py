@@ -1,5 +1,6 @@
 import os
 import signal
+import subprocess
 import sys
 import time
 
@@ -20,6 +21,7 @@ class Receiver:
         # config file, now and on every later re-read.
         self.port_override = int(port) if port else None
         self.name_override = name or None
+        self.address_publisher = None
         self.publisher = None
         self.proxy = None
         self.running = True
@@ -100,16 +102,33 @@ class Receiver:
             self.proxy = None
 
     def start_publisher(self):
-        self.publisher = discovery.publish(self.name, self.port)
+        host = None
+        try:
+            if self.listen and self.listen != "0.0.0.0":
+                host, self.address_publisher = discovery.publish_address(self.listen)
+            self.publisher = discovery.publish(self.name, self.port, host)
+        except Exception:
+            self.stop_publisher()
+            raise
 
     def stop_publisher(self):
-        if self.publisher and self.publisher.poll() is None:
-            self.publisher.terminate()
-            try:
-                self.publisher.wait(timeout=3)
-            except Exception:
-                self.publisher.kill()
-        self.publisher = None
+        for proc in (self.publisher, self.address_publisher):
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        self.publisher = self.address_publisher = None
+
+    def ensure_publisher(self):
+        if self._listener_down():
+            return
+        if (self.publisher is None or self.publisher.poll() is not None
+                or (self.address_publisher and self.address_publisher.poll() is not None)):
+            self.stop_publisher()
+            self.start_publisher()
 
     def start(self):
         self.clear_modules()
@@ -251,14 +270,13 @@ class Receiver:
                 time.sleep(POLL_INTERVAL)
                 try:
                     self.reload()
+                    self.ensure_publisher()
                 except Exception as exc:
                     # A failed reload leaves the receiver without a listener,
                     # which refuses audio rather than letting a stale
                     # allowlist stand. Say so and keep trying.
                     print(f"[omarchy-cast] reload failed: {exc}", file=sys.stderr, flush=True)
                 self.publish_state()
-                if self.publisher is None or self.publisher.poll() is not None:
-                    self.start_publisher()
         finally:
             print("[omarchy-cast] stopping", flush=True)
             state.clear()

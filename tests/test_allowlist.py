@@ -51,6 +51,9 @@ def setUpModule():
             "through isolate() first"
         )
 
+    unittest.addModuleCleanup(setattr, receiver.discovery, "publish", receiver.discovery.publish)
+    unittest.addModuleCleanup(setattr, receiver.discovery, "publish_address", receiver.discovery.publish_address)
+    receiver.discovery.publish_address = refuse
     receiver.discovery.publish = refuse
 
 
