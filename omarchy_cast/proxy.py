@@ -109,6 +109,10 @@ class TcpProxy:
             _shutdown(backend)
         return [peer_ip for _client, peer_ip, _backend in doomed]
 
+    def peers(self):
+        with self._lock:
+            return sorted({peer for peer, _ in self._live.values()})
+
     def _allowed_locked(self, peer_ip):
         return self._allowed is None or peer_ip in self._allowed
 

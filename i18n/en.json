@@ -1,0 +1,18 @@
+{
+  "off":"Receiver off", "ready":"Ready to receive", "in":"Incoming connection · %1", "out":"Cast output · %1",
+  "working":"Connecting…", "error":"Check Audio Cast", "audioError":"Audio output unavailable. Check PipeWire and pipewire-pulse.",
+  "receiverError":"Receiver started but no listener was reported. Check the configured IPv4 address and port.",
+  "receive":"Receive audio", "restrict":"Trusted hosts only", "empty":"No trusted hosts. Use the checkbox beside a device to allow it.",
+  "unsafe":"Unrestricted access. Anyone who can reach this port can control the audio server.",
+  "stale":"Receiver version differs. Restart the receiver to apply settings.",
+  "scan":"Scan devices (R)", "scanning":"Scanning…", "devices":"Remote devices", "none":"No IPv4 receivers found. Check the other device’s receiver, IPv4 address and multicast DNS.",
+  "connect":"Connect", "disconnect":"Disconnect", "disconnectAll":"Disconnect all", "trust":"Allow this address", "remove":"Remove this address",
+  "diagnostics":"Network diagnostics", "copy":"Copy IP address", "copied":"Copied", "copyError":"Copy failed. Check wl-clipboard.",
+  "report":"Copy diagnostic report", "rules":"Copy UFW commands for saved IPv4 addresses", "run":"Run diagnostics", "close":"Dismiss",
+  "policy":"Firewall unverified. Allow TCP %1 from trusted senders only. Discovery uses multicast UDP 5353. A local listener does not confirm remote access.",
+  "noRules":"Save a trusted IPv4 address and check your local IP to generate UFW commands.",
+  "unknown":"No IPv4 address", "assigned":"Local IPv4", "listen":"Receiver · TCP %1", "active":"Receiver service",
+  "ok":"OK", "check":"Check", "disabled":"Off", "failed":"Operation failed. Check the receiver and network.",
+  "upgrade":"Install or update omarchy-cast to 1.1.0.", "badIP":"The configured IPv4 address is not assigned here.",
+  "saved":"UFW · %1", "local":"Local status updates", "back":"Back to devices"
+}

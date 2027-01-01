@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "yangkang5303.audio-cast",
   "name": "Audio Cast",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "yangkang5303",
   "license": "MIT",
   "description": "Cast this host's audio to another computer on the LAN and receive audio from other hosts. AirPlay-like, built on PipeWire.",

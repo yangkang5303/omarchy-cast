@@ -4,7 +4,7 @@ import sys
 
 from . import DEFAULT_PORT, SERVICE_TYPE, __version__
 from . import config
-from . import discovery
+from . import discovery, diagnostics
 from . import pulse
 from . import receiver
 from . import service
@@ -291,6 +291,10 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="omarchy-cast", description="Play audio on another computer on your LAN.")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command")
+
+    p = sub.add_parser("diagnostics", help="local receiver and audio status as JSON")
+    p.add_argument("--quick", action="store_true", help="skip service and address checks")
+    p.set_defaults(func=lambda a: print(json.dumps(diagnostics.snapshot(full=not a.quick))))
 
     p = sub.add_parser("list", help="discover hosts on the local network")
     p.add_argument("--json", action="store_true")

@@ -1,4 +1,4 @@
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 APP_ID = "org.omarchy.Cast"
 APP_NAME = "Omarchy Cast"
 SERVICE_TYPE = "_omarchycast._tcp"

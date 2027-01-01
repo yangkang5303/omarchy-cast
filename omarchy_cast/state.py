@@ -37,11 +37,13 @@ def path():
     return directory() / "receiver-state.json"
 
 
-def write(port, allow_mode, allowed_ips):
+def write(port, allow_mode, allowed_ips, listen="", peers=()):
     """Record what this receiver is enforcing right now."""
     data = {
         "version": __version__,
         "pid": os.getpid(),
+        "listen": listen,
+        "peers": list(peers),
         "port": port,
         "allow_mode": allow_mode,
         "allowed_ips": list(allowed_ips),

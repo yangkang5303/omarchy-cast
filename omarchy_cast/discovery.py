@@ -30,7 +30,10 @@ def _local(address):
 def discover(timeout=6):
     cmd = ["avahi-browse", "-rtpl", SERVICE_TYPE]
     try:
-        output = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        output = proc.stdout
+        if proc.returncode and not output:
+            raise util.CommandError(cmd, proc.returncode, "Discovery failed. Check avahi-daemon.")
     except FileNotFoundError:
         raise util.CommandError(cmd, 127, "avahi-browse: not found")
     except subprocess.TimeoutExpired as exc:

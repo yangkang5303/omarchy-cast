@@ -176,6 +176,10 @@ o.bind("SUPER + ALT + C", "Audio Cast", "uwsm-app -- \"$HOME/.local/bin/omarchy-
 
 ### Omarchy shell plugin
 
+Version 1.1 uses blue for ready, green for an incoming connection, purple for a Cast output, amber while connecting and red for errors. Connections do not guarantee audible playback. Local status refreshes every three seconds (set `liveStatus: false` in the widget settings to pause when closed). LAN discovery runs only while the panel is open.
+
+Use the gauge button for local diagnostics or run `omarchy-cast diagnostics`. The copy buttons require `wl-copy` from wl-clipboard. Review the generated UFW commands before running them. They cover saved remote IPv4 addresses only. The panel never changes firewall rules. Upgrade the widget files and the CLI together.
+
 This repository doubles as an [Omarchy shell plugin](https://plugins.omarchy.org/) that puts an **Audio Cast** icon in your bar. It is a thin front end over the CLI: it runs `omarchy-cast list --json` to discover hosts, `connect`/`disconnect` to route audio, and `enable-receiver`/`disable-receiver` to toggle receiving. Install the CLI first (see [Install](#install)); the widget shows a hint when `omarchy-cast` is missing.
 
 ```bash
@@ -420,6 +424,10 @@ o.bind("SUPER + ALT + C", "Audio Cast", "uwsm-app -- \"$HOME/.local/bin/omarchy-
 ```
 
 ### Omarchy 状态栏插件
+
+1.1 版中，蓝色表示等待接收，绿色表示有主机接入，紫色表示存在投送输出，黄色表示连接中，红色表示异常。建立连接不代表正在播放声音。每 3 秒更新本机状态，在组件设置中将 `liveStatus` 设为 `false` 可在关闭面板后暂停更新。仅打开面板时扫描局域网。
+
+点击仪表图标查看本机诊断，也可运行 `omarchy-cast diagnostics`。复制功能依赖 wl-clipboard 提供的 `wl-copy`。面板仅为已保存的远端 IPv4 地址生成 UFW 命令，请核对后再自行执行。组件不会修改防火墙。升级时需要同时更新插件和命令行程序。
 
 本仓库同时是一个 [Omarchy shell 插件](https://plugins.omarchy.org/)，会在状态栏放置一个 **Audio Cast** 图标。它是命令行工具的轻量前端：调用 `omarchy-cast list --json` 发现主机、用 `connect`/`disconnect` 投送或停止音频、用 `enable-receiver`/`disable-receiver` 开关本机接收。请先安装命令行工具（见[安装](#安装)）；若缺少 `omarchy-cast`，组件会给出提示。
 

@@ -16,453 +16,433 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   readonly property var barIdentity: hostWidget || root
-
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function tr(key) { return strings.t(key) }
+  property var info: ({})
   property var hosts: []
-  property bool receiverActive: false
-  property bool busy: false
-  property bool cliMissing: false
-  property string status: ""
-
-  property string allowMode: "specific"
-  property var allowedIps: []
-  property bool allowBusy: false
-  // Set when the receiver that is running is an older build: it keeps the
-  // allowlist it read at startup, so what is shown here is not what it
-  // enforces until it is restarted.
-  property bool receiverStale: false
-
-  property string listOutput: ""
-
-  readonly property color contentForeground: root.barForeground
-  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property bool anyConnected: {
-    for (var i = 0; i < hosts.length; i++) if (hosts[i].connected) return true
-    return false
+  property var allowed: []
+  property bool restricted: true
+  property bool stale: false
+  property bool details: false
+  property string failure: ""
+  property bool scanned: false
+  property string scanError: ""
+  property string action: ""
+  readonly property bool connecting: action === "connect"
+  readonly property bool busy: action !== ""
+  readonly property var incoming: info.peers || []
+  readonly property var outgoing: info.outputs || []
+  readonly property string issue: failure || scanError || (info.audio === false ? tr("audioError")
+    : info.active && !info.listening ? tr("receiverError")
+    : info.assigned === false && info.active ? tr("badIP") : "")
+  readonly property string summary: connecting ? tr("working") : issue ? tr("error")
+    : outgoing.length ? tr("out").arg(outgoing.join(", "))
+    : incoming.length ? tr("in").arg(incoming.join(", "))
+    : info.listening ? tr("ready") : tr("off")
+  readonly property string mark: connecting ? "󰑓" : issue ? "" : outgoing.length ? "󰁝" : incoming.length ? "󰁅" : "󰄘"
+  readonly property bool light: Color.background.hslLightness > 0.55
+  readonly property color amber: light ? "#945500" : "#fbbf24"
+  readonly property color green: light ? "#087341" : "#4ade80"
+  readonly property color tint: connecting ? amber : issue ? Color.urgent
+    : outgoing.length ? (light ? "#7632b0" : "#c084fc") : incoming.length ? green
+    : info.listening ? (light ? "#145da8" : "#60a5fa") : barForeground
+  readonly property string family: bar ? bar.fontFamily : Style.font.family
+  readonly property string ip: info.address || ""
+  readonly property string endpoint: ip ? ip + ":" + info.port : tr("unknown")
+  readonly property var checks: [
+    ["PipeWire", info.pipewire], ["PulseAudio API", info.audio],
+    ["Avahi · mDNS", info.avahi], [tr("assigned"), info.assigned],
+    [tr("active"), info.active, !info.active],
+    [tr("listen").arg(info.port || "—"), info.listening, !info.active && !info.listening]
+  ]
+  function result(row) { return tr(row[2] ? "disabled" : row[1] ? "ok" : "check") }
+  function report() {
+    let lines = ["Audio Cast · " + info.name, endpoint, summary]
+    for (const row of checks) lines.push(row[0] + " · " + result(row))
+    return lines.concat([tr("policy").arg(info.port), issue]).join("\n")
   }
-
-  function open() {
-    refresh()
-    root.controller.show()
+  function open() { refresh(); controller.show() }
+  function close() { controller.hide() }
+  onOpenedChanged: {
+    if (!opened) { details = false; scroll.contentY = 0 }
   }
-
-  function close() {
-    root.controller.hide()
-  }
-
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open()
-  }
-
+  function toggle() { if (opened) close(); else open() }
   function switchPanel(direction) {
-    if (root.bar && typeof root.bar.switchPanelFrom === "function")
-      return root.bar.switchPanelFrom(root.barIdentity, direction)
-    return false
+    return bar && bar.switchPanelFrom ? bar.switchPanelFrom(barIdentity, direction) : false
   }
-
   function refresh() {
-    root.busy = true
-    root.status = "Scanning..."
-    listProcess.running = true
-    receiverProcess.running = true
-    allowProcess.running = true
+    if (busy) return
+    failure = ""
+    full.running = true
+    permissions.running = true
+    scan.running = true
   }
-
-  // Lightweight refresh that only re-reads the host list (including each
-  // host's `connected` state) so the panel stays in sync with connection
-  // changes made from the GTK window or the CLI.
-  function syncConnections() {
-    listProcess.running = true
+  function run(args) {
+    if (busy) return
+    failure = ""
+    scanError = ""
+    action = args[0]
+    task.command = ["omarchy-cast"].concat(args)
+    task.running = true
   }
-
-  function runAction(args, message) {
-    root.busy = true
-    root.status = message
-    actionProcess.command = ["omarchy-cast"].concat(args)
-    actionProcess.running = true
+  function copy(value) {
+    if (!value || clipboard.running) return
+    clipboard.command = ["wl-copy", "--", value]
+    clipboard.running = true
   }
-
-  function connectTo(host) {
-    runAction(["connect", host.name], "Connecting to " + host.name + "...")
-  }
-
-  function disconnectFrom(host) {
-    runAction(["disconnect", host.name], "Disconnecting from " + host.name + "...")
-  }
-
-  function disconnectAll() {
-    runAction(["disconnect", "--all"], "Disconnecting...")
-  }
-
-  function setReceiver(on) {
-    root.receiverActive = on
-    runAction([on ? "enable-receiver" : "disable-receiver"], on ? "Starting receiver..." : "Stopping receiver...")
-  }
-
-  function refreshAllow() {
-    allowProcess.running = true
-  }
-
-  function setAllowMode(mode) {
-    root.allowBusy = true
-    allowActionProcess.command = ["omarchy-cast", "allow", "mode", mode]
-    allowActionProcess.running = true
-  }
-
-  function isAllowed(ip) {
-    for (var i = 0; i < root.allowedIps.length; i++)
-      if (root.allowedIps[i] === ip) return true
-    return false
-  }
-
-  function toggleAllow(host) {
-    var ip = host.address
-    root.allowBusy = true
-    allowActionProcess.command = ["omarchy-cast", "allow", root.isAllowed(ip) ? "remove" : "add", ip]
-    allowActionProcess.running = true
+  function update(raw, complete) {
+    try {
+      const data = JSON.parse(raw)
+      info = complete ? data : Object.assign({}, info, data)
+    } catch (e) { failure = tr("upgrade") }
   }
 
   Process {
-    id: listProcess
-    command: ["omarchy-cast", "list", "--json", "--timeout", "5"]
-    stdout: StdioCollector {
-      id: listStdout
-      waitForEnd: true
-      onStreamFinished: root.listOutput = text
-    }
-    onExited: function(exitCode) {
-      root.busy = false
-      var out = String(root.listOutput || "")
-      if (exitCode === 127) {
-        root.cliMissing = true
-        root.hosts = []
-        root.status = "omarchy-cast is not installed"
-        return
-      }
-      root.cliMissing = false
-      var parsed = []
-      try {
-        var data = JSON.parse(out)
-        if (Array.isArray(data)) parsed = data
-      } catch (e) {
-        parsed = []
-      }
-      root.hosts = parsed
-      root.status = parsed.length > 0 ? (parsed.length + " host(s) found") : "No hosts found"
-    }
+    id: full
+    command: ["omarchy-cast", "diagnostics"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.update(text, true) }
+    onExited: code => { if (code !== 0) root.failure = root.tr("upgrade") }
   }
-
   Process {
-    id: receiverProcess
-    command: ["systemctl", "--user", "is-active", "omarchy-cast-receiver"]
-    stdout: StdioCollector {
-      id: receiverStdout
-      waitForEnd: true
-      onStreamFinished: root.receiverActive = (String(text).trim() === "active")
-    }
+    id: quick
+    command: ["omarchy-cast", "diagnostics", "--quick"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.update(text, false) }
   }
-
   Process {
-    id: allowProcess
+    id: permissions
     command: ["omarchy-cast", "allow", "list", "--json"]
     stdout: StdioCollector {
-      id: allowStdout
       waitForEnd: true
-      onStreamFinished: function(text) {
-        var data = {}
-        try { data = JSON.parse(String(text)) } catch (e) { data = {} }
-        root.allowMode = data.mode === "all" ? "all" : "specific"
-        root.allowedIps = data.ips || []
-        root.receiverStale = data.stale === true
+      onStreamFinished: {
+        try {
+          const data = JSON.parse(text)
+          root.allowed = data.ips || []
+          root.restricted = data.mode !== "all"
+          root.stale = !!data.stale
+        } catch (e) { root.failure = root.tr("upgrade") }
       }
     }
   }
-
   Process {
-    id: allowActionProcess
-    command: []
-    stdout: StdioCollector { waitForEnd: true }
-    stderr: StdioCollector { waitForEnd: true }
-    onExited: function(exitCode) {
-      root.allowBusy = false
-      Qt.callLater(root.refreshAllow)
+    id: scan
+    command: ["omarchy-cast", "list", "--json", "--timeout", "5"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          root.hosts = JSON.parse(text).slice(0, 64)
+          root.scanError = ""
+        } catch (e) { root.scanError = root.tr("failed") }
+      }
+    }
+    stderr: StdioCollector { id: scanErr; waitForEnd: true }
+    onExited: code => {
+      root.scanned = true
+      if (code !== 0) root.scanError = scanErr.text.trim().slice(0, 240) || root.tr("failed")
     }
   }
-
   Process {
-    id: actionProcess
-    command: []
-    stdout: StdioCollector { waitForEnd: true }
-    stderr: StdioCollector { waitForEnd: true }
-    onExited: function(exitCode) {
-      root.busy = false
-      Qt.callLater(root.refresh)
+    id: task
+    stderr: StdioCollector { id: taskErr; waitForEnd: true }
+    onExited: code => {
+      root.action = ""
+      if (code !== 0) root.failure = taskErr.text.trim().slice(0, 300) || root.tr("failed")
+      full.running = true
+      permissions.running = true
+      scan.running = true
     }
   }
-
-  // While the panel is open, periodically re-read the host list so the
-  // connect/disconnect state stays in sync with the GTK window and CLI.
+  Process {
+    id: clipboard
+    onExited: code => {
+      if (code === 0) copied.restart()
+      else root.failure = root.tr("copyError")
+    }
+  }
+  Timer { id: copied; interval: 1600 }
   Timer {
-    id: syncTimer
     interval: 3000
     repeat: true
-    running: root.opened
-    onTriggered: root.syncConnections()
+    triggeredOnStart: true
+    running: root.opened || (root.hostWidget ? root.hostWidget.setting("liveStatus", true) : true)
+    onTriggered: {
+      if (root.opened) full.running = true
+      else if (!full.running) quick.running = true
+    }
+  }
+  Timer {
+    interval: 9000
+    repeat: true
+    running: root.opened && !root.busy && !root.details
+    onTriggered: { scan.running = true; permissions.running = true }
   }
 
+  component LabelText: Text {
+    textFormat: Text.PlainText
+    font.family: root.family
+    font.pixelSize: Style.font.body
+    color: root.barForeground
+    elide: Text.ElideRight
+  }
+  component Note: LabelText {
+    width: parent.width
+    wrapMode: Text.Wrap
+    elide: Text.ElideNone
+    font.pixelSize: Style.font.bodySmall
+  }
+  component Action: PanelActionButton {
+    foreground: root.barForeground
+    fontFamily: root.family
+    enabled: !root.busy
+  }
+  component Rule: Rectangle {
+    width: parent.width
+    height: 1
+    color: root.barForeground
+    opacity: 0.16
+  }
+  component SwitchRow: Item {
+    required property string label
+    required property bool value
+    signal clicked()
+    width: parent.width
+    height: Math.max(toggleButton.implicitHeight, caption.implicitHeight)
+    LabelText {
+      id: caption
+      anchors.verticalCenter: parent.verticalCenter
+      width: parent.width - toggleButton.width - Style.space(8)
+      text: parent.label
+    }
+    ToggleSwitch {
+      id: toggleButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      foreground: root.barForeground
+      checked: parent.value
+      busy: root.busy
+      onToggled: parent.clicked()
+    }
+  }
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
     owner: root.barIdentity
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight)
-
+    focusTarget: keys
+    contentWidth: panel.fittedContentWidth(Style.space(390))
+    contentHeight: panel.fittedContentHeight(Math.min(column.implicitHeight, Style.space(570)))
     PanelKeyCatcher {
-      id: keyCatcher
+      id: keys
       anchors.fill: parent
       onCloseRequested: root.close()
-      onTextKey: function(t) {
-        if (t === "r" || t === "R") root.refresh()
-      }
-
-      Column {
-        id: column
-        width: parent.width
-        spacing: Style.space(10)
-
-        Item {
-          width: parent.width
-          height: Math.max(titleText.implicitHeight, scanButton.implicitHeight)
-
-          Text {
-            id: titleText
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Audio Cast"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-          }
-
-          PanelActionButton {
-            id: scanButton
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            iconText: "󰍉"
-            tooltipText: "Scan the network (r)"
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            onClicked: root.refresh()
-          }
-        }
-
-        Item {
-          width: parent.width
-          height: Math.max(receiverText.implicitHeight, receiverToggle.implicitHeight)
-
-          Text {
-            id: receiverText
-            anchors.left: parent.left
-            anchors.right: receiverToggle.left
-            anchors.rightMargin: Style.space(12)
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Receive audio on this host"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.body
-          }
-
-          ToggleSwitch {
-            id: receiverToggle
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            checked: root.receiverActive
-            busy: root.busy
-            foreground: root.contentForeground
-            onToggled: root.setReceiver(!root.receiverActive)
-          }
-        }
-
-        Item {
-          width: parent.width
-          height: Math.max(allowText.implicitHeight, allowToggle.implicitHeight)
-
-          Text {
-            id: allowText
-            anchors.left: parent.left
-            anchors.right: allowToggle.left
-            anchors.rightMargin: Style.space(12)
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Restrict to allowed hosts"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.body
-          }
-
-          ToggleSwitch {
-            id: allowToggle
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            checked: root.allowMode === "specific"
-            busy: root.allowBusy
-            foreground: root.contentForeground
-            onToggled: root.setAllowMode(root.allowMode === "specific" ? "all" : "specific")
-          }
-        }
-
-        // Say what the current allowlist state means for incoming audio: a
-        // fresh install allows nobody until the user picks a host.
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          visible: text.length > 0
-          text: root.allowMode === "specific"
-            ? (root.allowedIps.length === 0
-                ? "No host is allowed yet, so every incoming connection is refused. Use the allow button next to a host to let it cast here."
-                : "")
-            : "Any host that can reach this machine may cast audio to it."
-          color: Qt.darker(root.contentForeground, 1.6)
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        // An older receiver is still running, so the list above is not yet
-        // what it enforces. Restarting it is the only way to apply it.
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          visible: root.receiverStale
-          text: "An older receiver is still running and keeps the allowlist it started with. Toggle receiving off and on to apply these settings."
-          color: root.contentForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        Rectangle {
-          width: parent.width
-          height: 1
-          color: root.contentForeground
-          opacity: 0.12
-        }
-
-        PanelSectionHeader {
-          text: "Remote hosts"
-          foreground: root.contentForeground
-          fontFamily: root.contentFontFamily
-        }
-
+      onTextKey: t => { if (t === "r" || t === "R") root.refresh() }
+      Flickable {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+        contentHeight: column.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
         Column {
-          width: parent.width
-          spacing: Style.space(4)
-
-          Repeater {
-            model: root.hosts
-
-            Item {
-              required property var modelData
-              width: column.width
-              height: Math.max(hostColumn.implicitHeight, hostButton.implicitHeight) + Style.space(6)
-
-              Column {
-                id: hostColumn
-                anchors.left: parent.left
-                anchors.right: allowButton.left
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 0
-
-                Text {
-                  text: modelData.name
-                  color: root.contentForeground
-                  font.family: root.contentFontFamily
-                  font.pixelSize: Style.font.body
-                }
-
-                Text {
-                  text: modelData.address + ":" + modelData.port
-                  color: Qt.darker(root.contentForeground, 1.6)
-                  font.family: root.contentFontFamily
-                  font.pixelSize: Style.font.bodySmall
-                }
+          id: column
+          width: scroll.width
+          spacing: Style.space(10)
+          Item {
+            width: parent.width
+            height: Math.max(header.implicitHeight, actions.height)
+            Column {
+              id: header
+              width: parent.width - actions.width - Style.space(8)
+              spacing: Style.space(4)
+              LabelText {
+                width: parent.width
+                text: root.details ? root.tr("diagnostics") : (root.info.name || "Audio Cast")
+                font.pixelSize: Style.font.subtitle
+                font.bold: true
               }
-
-              PanelActionButton {
-                id: allowButton
-                anchors.right: hostButton.left
-                anchors.rightMargin: Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                iconText: root.isAllowed(modelData.address) ? "" : ""
-                tooltipText: root.isAllowed(modelData.address)
-                  ? "Remove " + modelData.address + " from allowed hosts"
-                  : "Add " + modelData.address + " to allowed hosts"
-                foreground: root.isAllowed(modelData.address) ? Color.success : root.contentForeground
-                fontFamily: root.contentFontFamily
-                onClicked: root.toggleAllow(modelData)
+              LabelText {
+                width: parent.width
+                text: copied.running ? root.tr("copied") : root.endpoint
+                font.pixelSize: Style.font.bodySmall
+                opacity: 0.85
               }
-
-              PanelActionButton {
-                id: hostButton
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                iconText: modelData.connected ? "󰅖" : "󰅂"
-                tooltipText: modelData.connected ? "Disconnect" : "Connect"
-                foreground: modelData.connected ? Color.urgent : root.contentForeground
-                fontFamily: root.contentFontFamily
-                onClicked: modelData.connected ? root.disconnectFrom(modelData) : root.connectTo(modelData)
+            }
+            Row {
+              id: actions
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(5)
+              Action {
+                iconText: ""
+                enabled: !!root.ip
+                tooltipText: root.tr("copy")
+                onClicked: root.copy(root.ip)
+              }
+              Action {
+                iconText: "󰑓"
+                tooltipText: root.tr(root.details ? "run" : "scan")
+                onClicked: root.refresh()
+              }
+              Action {
+                iconText: root.details ? "󰁍" : "󰓅"
+                tooltipText: root.tr(root.details ? "back" : "diagnostics")
+                onClicked: { root.details = !root.details; scroll.contentY = 0; full.running = true }
               }
             }
           }
-        }
-
-        Text {
-          visible: root.hosts.length === 0
-          width: parent.width
-          wrapMode: Text.WordWrap
-          text: root.cliMissing
-            ? "The omarchy-cast CLI is not installed. Install it from the project repository first."
-            : "No hosts found. Enable the receiver on the other computer."
-          color: Qt.darker(root.contentForeground, 1.6)
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        Item {
-          visible: root.anyConnected
-          width: parent.width
-          height: disconnectAllButton.implicitHeight
-
-          PanelActionButton {
-            id: disconnectAllButton
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            iconText: "󰅖"
-            tooltipText: "Disconnect all"
-            foreground: Color.urgent
-            fontFamily: root.contentFontFamily
-            onClicked: root.disconnectAll()
+          LabelText {
+            width: parent.width
+            text: root.mark + "  " + root.summary
+            color: root.tint
           }
-
-          Text {
-            anchors.left: disconnectAllButton.right
-            anchors.leftMargin: Style.space(8)
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Disconnect all"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.bodySmall
+          Note {
+            visible: root.incoming.length > 0 && root.outgoing.length > 0
+            text: root.tr("in").arg(root.incoming.join(", "))
+            color: root.green
           }
-        }
-
-        Text {
-          width: parent.width
-          text: root.status
-          color: Qt.darker(root.contentForeground, 1.7)
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
+          Item {
+            visible: !!root.issue
+            width: parent.width
+            height: Math.max(problem.implicitHeight, dismiss.height)
+            Note {
+              id: problem
+              width: parent.width - dismiss.width
+              text: root.issue
+              color: root.amber
+            }
+            Action {
+              id: dismiss
+              visible: !!root.failure || !!root.scanError
+              anchors.right: parent.right
+              iconText: "󰅖"
+              tooltipText: root.tr("close")
+              onClicked: { root.failure = ""; root.scanError = "" }
+            }
+          }
+          Rule {}
+          Column {
+            visible: root.details
+            width: parent.width
+            spacing: Style.space(10)
+            Repeater {
+              model: root.checks
+              Item {
+                required property var modelData
+                width: column.width
+                height: checkName.implicitHeight
+                LabelText { id: checkName; text: parent.modelData[0] }
+                LabelText {
+                  anchors.right: parent.right
+                  text: root.result(parent.modelData)
+                  color: parent.modelData[2] ? root.barForeground : parent.modelData[1] ? root.green : root.amber
+                }
+              }
+            }
+            Rule {}
+            Note { text: root.tr("policy").arg(root.info.port || "—"); color: root.amber }
+            Repeater {
+              model: [root.tr("report"), root.tr("rules")]
+              Item {
+                required property string modelData
+                required property int index
+                width: column.width
+                height: Math.max(copyAction.height, copyLabel.implicitHeight)
+                Note {
+                  id: copyLabel
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - copyAction.width
+                  text: parent.index && !(root.info.rules || []).length ? root.tr("noRules") : parent.modelData
+                }
+                Action {
+                  id: copyAction
+                  anchors.right: parent.right
+                  enabled: !parent.index || (root.info.rules || []).length > 0
+                  iconText: ""
+                  tooltipText: parent.modelData
+                  onClicked: root.copy(parent.index ? root.info.rules.join("\n") : root.report())
+                }
+              }
+            }
+          }
+          Column {
+            visible: !root.details
+            width: parent.width
+            spacing: Style.space(10)
+            SwitchRow {
+              label: root.tr("receive")
+              value: !!root.info.active
+              onClicked: root.run([value ? "disable-receiver" : "enable-receiver"])
+            }
+            SwitchRow {
+              label: root.tr("restrict")
+              value: root.restricted
+              onClicked: root.run(["allow", "mode", value ? "all" : "specific"])
+            }
+            Note {
+              visible: !root.restricted || !root.allowed.length || root.stale
+              text: root.tr(root.stale ? "stale" : root.restricted ? "empty" : "unsafe")
+              color: root.amber
+            }
+            Rule {}
+            LabelText {
+              width: parent.width
+              font.bold: true
+              text: root.tr("devices") + (scan.running ? "  ·  " + root.tr("scanning") : "")
+            }
+            Note {
+              visible: !root.hosts.length && !root.scanError && (!scan.running || root.scanned)
+              text: root.tr("none")
+              opacity: 0.8
+            }
+            Repeater {
+              model: root.hosts
+              Item {
+                required property var modelData
+                readonly property bool trusted: root.allowed.indexOf(modelData.address) !== -1
+                width: column.width
+                height: Math.max(hostLabel.implicitHeight, buttons.height)
+                Column {
+                  id: hostLabel
+                  width: parent.width - buttons.width - Style.space(8)
+                  LabelText { width: parent.width; text: modelData.name }
+                  LabelText {
+                    width: parent.width
+                    text: modelData.address + ":" + modelData.port
+                    font.pixelSize: Style.font.bodySmall
+                    opacity: 0.75
+                  }
+                }
+                Row {
+                  id: buttons
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(8)
+                  Action {
+                    iconText: trusted ? "" : ""
+                    tooltipText: root.tr(trusted ? "remove" : "trust")
+                    foreground: trusted ? root.green : root.barForeground
+                    onClicked: root.run(["allow", trusted ? "remove" : "add", modelData.address])
+                  }
+                  Action {
+                    iconText: modelData.connected ? "󰅖" : "󰅂"
+                    tooltipText: root.tr(modelData.connected ? "disconnect" : "connect")
+                    foreground: modelData.connected ? Color.urgent : root.barForeground
+                    onClicked: root.run([modelData.connected ? "disconnect" : "connect", "--", modelData.name])
+                  }
+                }
+              }
+            }
+            Row {
+              visible: root.outgoing.length > 0
+              spacing: Style.space(8)
+              Action {
+                iconText: "󰅖"
+                tooltipText: root.tr("disconnectAll")
+                onClicked: root.run(["disconnect", "--all"])
+              }
+              LabelText { anchors.verticalCenter: parent.verticalCenter; text: root.tr("disconnectAll") }
+            }
+          }
         }
       }
     }

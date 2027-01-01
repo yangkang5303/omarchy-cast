@@ -1,0 +1,18 @@
+{
+  "off":"接收已关闭", "ready":"等待接收", "in":"已接入 · %1", "out":"投送输出 · %1",
+  "working":"正在连接…", "error":"请检查音频投送", "audioError":"音频输出不可用，请检查 PipeWire 和 pipewire-pulse。",
+  "receiverError":"服务已启动，但未检测到监听。请检查 IPv4 地址和端口。",
+  "receive":"接收音频", "restrict":"仅允许可信主机", "empty":"尚未允许任何主机。勾选设备旁的复选框即可授权。",
+  "unsafe":"访问未受限制。能连接此端口的设备可以控制音频服务器。",
+  "stale":"接收服务版本不同，请重启接收服务以应用配置。",
+  "scan":"扫描设备 (R)", "scanning":"正在扫描…", "devices":"远程设备", "none":"未发现 IPv4 接收端。请检查对方是否开启接收、IPv4 地址和组播 DNS 是否正常。",
+  "connect":"连接", "disconnect":"断开", "disconnectAll":"全部断开", "trust":"允许此地址", "remove":"移除此地址",
+  "diagnostics":"网络诊断", "copy":"复制 IP 地址", "copied":"已复制", "copyError":"复制失败，请检查 wl-clipboard。",
+  "report":"复制诊断报告", "rules":"复制已保存的 IPv4 地址对应的 UFW 命令", "run":"重新诊断", "close":"关闭提示",
+  "policy":"防火墙未经验证。建议仅允许可信来源访问 TCP %1。设备发现使用组播 UDP 5353。本机监听正常不代表远端能连接。",
+  "noRules":"保存可信 IPv4 地址并确认本机 IP 后，可生成 UFW 命令。",
+  "unknown":"无 IPv4 地址", "assigned":"本机 IPv4", "listen":"接收端监听 · TCP %1", "active":"接收服务",
+  "ok":"正常", "check":"请检查", "disabled":"关闭", "failed":"操作失败，请检查接收端和网络。",
+  "upgrade":"请安装或更新 omarchy-cast 至 1.1.0。", "badIP":"本机没有配置中指定的 IPv4 地址。",
+  "saved":"UFW · %1", "local":"自动更新本机状态", "back":"返回设备列表"
+}

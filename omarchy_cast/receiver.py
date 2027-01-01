@@ -151,7 +151,7 @@ class Receiver:
         if self._listener_down():
             state.clear()
             return
-        state.write(self.port, self.allow_mode, self.allowed_ips)
+        state.write(self.port, self.allow_mode, self.allowed_ips, self.listen, self.proxy.peers())
 
     def _listener_down(self):
         """True when we are not actually serving what we claim to serve."""

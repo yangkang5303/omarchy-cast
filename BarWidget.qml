@@ -64,6 +64,12 @@ BarWidget {
 
     function open(): void { root.open() }
     function close(): void { root.close() }
+    function diagnostics(): void {
+      if (panelLoader.item) {
+        panelLoader.item.details = true
+        root.open()
+      }
+    }
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
@@ -73,8 +79,17 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "󰕾"
-    tooltipText: "Audio Cast"
+    readonly property var view: panelLoader.item
+    text: view ? view.mark : "󰄘"
+    foreground: view ? view.tint : Color.foreground
+    tooltipText: view ? "Audio Cast · " + view.summary.replace(/[<>]/g, "").slice(0, 120) : "Audio Cast"
+    SequentialAnimation on opacity {
+      running: !!button.view && button.view.connecting && Style.duration(200) > 0
+      loops: Animation.Infinite
+      NumberAnimation { to: 0.55; duration: Style.duration(240); easing.type: Easing.OutCubic }
+      NumberAnimation { to: 1; duration: Style.duration(240); easing.type: Easing.OutCubic }
+      onStopped: button.opacity = 1
+    }
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) {
         if (root.bar) root.bar.run("omarchy-cast gui")

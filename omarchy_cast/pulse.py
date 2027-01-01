@@ -3,7 +3,7 @@ import re
 import time
 
 from . import SINK_PREFIX
-from . import util
+from . import diagnostics, util
 
 
 def native_socket():
@@ -100,8 +100,14 @@ def connect(address, port, name, set_default=False, move_streams=False):
         f"sink_name={sink}",
         f"sink_properties=device.description={description}",
     ]
-    util.pactl(args)
-    wait_for_sink(sink)
+    try:
+        module_id = util.pactl(args).stdout.strip()
+        if not wait_for_sink(sink):
+            if module_id.isdigit():
+                util.pactl(["unload-module", module_id], check=False)
+            raise LookupError(diagnostics.connection_error(address, port))
+    except util.CommandError as exc:
+        raise LookupError(diagnostics.connection_error(address, port)) from exc
     if set_default:
         util.pactl(["set-default-sink", sink], check=False)
     if move_streams:
